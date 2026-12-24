@@ -697,8 +697,21 @@
                         return;
                     }
 
-                    const file = videoFiles[0];
+                    // Deselect every torrent file so the client does not keep downloading
+                    // the complete movie (or unrelated files) in the background. streamTo()
+                    // will request only the pieces needed for the browser's current byte ranges.
+                    for (const torrentFile of torrent.files) {
+                        torrentFile.deselect();
+                    }
+
+                    // Prefer browser-friendly MP4/WebM containers when a torrent contains
+                    // multiple video files; MKV audio codecs are often unsupported in Chrome.
+                    const browserFriendlyFiles = videoFiles.filter(file =>
+                        /\.(mp4|m4v|webm|ogv|mov)$/i.test(file.name)
+                    );
+                    const file = browserFriendlyFiles[0] || videoFiles[0];
                     console.info('[WebTorrent] Selected video file:', file.name, 'Size:', file.length);
+                    console.info('[WebTorrent] Deselected all torrent files; only stream-requested pieces should be fetched.');
 
                     player.innerHTML = '';
                     const video = document.createElement('video');
@@ -711,6 +724,25 @@
 
                     video.addEventListener('playing', () => {
                         console.info('[WebTorrent] Video playback started.');
+                        console.info('[WebTorrent] Buffered ranges:', Array.from(
+                            { length: video.buffered.length },
+                            (_, index) => ({
+                                start: video.buffered.start(index),
+                                end: video.buffered.end(index),
+                                secondsAhead: Math.max(0, video.buffered.end(index) - video.currentTime)
+                            })
+                        ));
+                    });
+                    video.addEventListener('loadedmetadata', () => {
+                        console.info('[WebTorrent] Media metadata:', {
+                            duration: video.duration,
+                            videoWidth: video.videoWidth,
+                            videoHeight: video.videoHeight,
+                            canPlayMp4: video.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"'),
+                            canPlayWebM: video.canPlayType('video/webm; codecs="vp9, opus"'),
+                            audioTracksApiAvailable: Boolean(video.audioTracks),
+                            audioTrackCount: video.audioTracks ? video.audioTracks.length : 'not exposed by this browser'
+                        });
                     });
                     video.addEventListener('waiting', () => {
                         console.warn('[WebTorrent] Video is waiting for more data.');
@@ -730,6 +762,8 @@
                     });
 
                     try {
+                        // Attach after deselection: streamTo() creates high-priority selections
+                        // for the byte ranges requested by the media element.
                         file.streamTo(video);
                         console.info('[WebTorrent] Streaming URL attached. Browser range requests will fetch media on demand.');
                     } catch (error) {

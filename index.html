@@ -562,11 +562,49 @@
                     throw new Error('This browser does not support WebRTC.');
                 }
 
-                const registration = await navigator.serviceWorker.register('./sw.js', {
+                let registration = await navigator.serviceWorker.register('./sw.js', {
                     scope: './',
-                    type: 'module'
+                    type: 'module',
+                    updateViaCache: 'none'
                 });
                 await navigator.serviceWorker.ready;
+                registration = await navigator.serviceWorker.getRegistration('./') || registration;
+
+                // createServer requires an active ServiceWorkerRegistration. The
+                // registration promise/ready event can resolve while a worker is
+                // still transitioning, so explicitly wait for its active worker.
+                const waitForActiveWorker = async (reg) => {
+                    const deadline = Date.now() + 15000;
+                    while (Date.now() < deadline) {
+                        const worker = reg.active;
+                        console.info('[WebTorrent] Service worker state:', {
+                            installing: reg.installing?.state || null,
+                            waiting: reg.waiting?.state || null,
+                            active: worker?.state || null
+                        });
+
+                        if (worker && (worker.state === 'activated' || worker.state === 'activating')) {
+                            return;
+                        }
+
+                        const candidate = reg.installing || reg.waiting || worker;
+                        if (candidate) {
+                            await new Promise(resolve => {
+                                const finish = () => {
+                                    candidate.removeEventListener('statechange', finish);
+                                    resolve();
+                                };
+                                candidate.addEventListener('statechange', finish, { once: true });
+                                setTimeout(finish, 500);
+                            });
+                        } else {
+                            await new Promise(resolve => setTimeout(resolve, 250));
+                        }
+                    }
+                    throw new Error('The streaming service worker did not become active. Check /sw.js and /worker-server.js deployment.');
+                };
+
+                await waitForActiveWorker(registration);
 
                 client = new WebTorrent({
                     dht: false,

@@ -594,10 +594,11 @@
                 return;
             }
 
+            // Use currently documented WebTorrent-compatible WebSocket trackers.
+            // The legacy btorrent.xyz and webtorrent.io endpoints are retired/unreliable.
             const trackers = [
                 'wss://tracker.openwebtorrent.com',
-                'wss://tracker.btorrent.xyz',
-                'wss://tracker.webtorrent.io'
+                'wss://tracker.webtorrent.dev'
             ];
             const magnet = `magnet:?xt=urn:btih:${infoHash}${trackers.map(url => '&tr=' + encodeURIComponent(url)).join('')}`;
 

@@ -544,12 +544,35 @@
         const client = new WebTorrent();
         let activeTorrent = null;
         let playbackRequest = 0;
+        let peerWaitTimer = null;
+
+        console.info('[WebTorrent] Module loaded.');
+        console.info('[WebTorrent] WebRTC support:', WebTorrent.WEBRTC_SUPPORT);
+        console.info('[WebTorrent] Client created.');
+
+        client.on('error', error => {
+            console.error('[WebTorrent] Client error:', error);
+        });
 
         window.playTorrent = function (infoHash) {
             const requestId = ++playbackRequest;
+            console.groupCollapsed(`[WebTorrent] Starting playback: ${infoHash}`);
+            console.info('[WebTorrent] Browser:', navigator.userAgent);
+            console.info('[WebTorrent] Secure context:', window.isSecureContext);
+            console.info('[WebTorrent] WebRTC support:', WebTorrent.WEBRTC_SUPPORT);
+            console.info('[WebTorrent] Info hash:', infoHash);
+            console.groupEnd();
+
+            if (peerWaitTimer) {
+                clearTimeout(peerWaitTimer);
+                peerWaitTimer = null;
+            }
 
             if (activeTorrent) {
-                client.remove(activeTorrent.infoHash, () => {});
+                console.info('[WebTorrent] Removing previous torrent:', activeTorrent.infoHash);
+                client.remove(activeTorrent.infoHash, error => {
+                    if (error) console.warn('[WebTorrent] Error removing previous torrent:', error);
+                });
                 activeTorrent = null;
             }
 
@@ -560,28 +583,56 @@
             player.appendChild(status);
 
             if (!WebTorrent.WEBRTC_SUPPORT) {
+                console.error('[WebTorrent] This browser does not support WebRTC.');
                 status.textContent = 'WebRTC is not supported by this browser, so browser torrent playback is unavailable.';
                 return;
             }
 
-            const magnet = `magnet:?xt=urn:btih:${infoHash}&tr=wss%3A%2F%2Ftracker.openwebtorrent.com&tr=wss%3A%2F%2Ftracker.btorrent.xyz&tr=wss%3A%2F%2Ftracker.webtorrent.io`;
+            if (!/^[a-f0-9]{40}$/i.test(infoHash || '')) {
+                console.error('[WebTorrent] Invalid info hash:', infoHash);
+                status.textContent = 'Invalid torrent info hash.';
+                return;
+            }
+
+            const trackers = [
+                'wss://tracker.openwebtorrent.com',
+                'wss://tracker.btorrent.xyz',
+                'wss://tracker.webtorrent.io'
+            ];
+            const magnet = `magnet:?xt=urn:btih:${infoHash}${trackers.map(url => '&tr=' + encodeURIComponent(url)).join('')}`;
+
+            console.info('[WebTorrent] Adding magnet:', magnet);
+            console.info('[WebTorrent] Announcing to trackers:', trackers);
 
             try {
                 activeTorrent = client.add(magnet, torrent => {
                     if (requestId !== playbackRequest) {
+                        console.warn('[WebTorrent] Metadata arrived for an outdated playback request.');
                         client.remove(torrent.infoHash, () => {});
                         return;
                     }
 
+                    console.info('[WebTorrent] Torrent metadata received:', {
+                        infoHash: torrent.infoHash,
+                        name: torrent.name,
+                        fileCount: torrent.files.length,
+                        files: torrent.files.map(file => ({
+                            name: file.name,
+                            size: file.length
+                        }))
+                    });
+
                     const videoFiles = torrent.files
-                        .filter(file => /\\.(mp4|m4v|webm|ogv|mov|mkv|avi)$/i.test(file.name))
+                        .filter(file => /\.(mp4|m4v|webm|ogv|mov|mkv|avi)$/i.test(file.name))
                         .sort((a, b) => b.length - a.length);
 
                     if (!videoFiles.length) {
+                        console.error('[WebTorrent] Metadata loaded, but no video files matched the supported extensions.');
                         status.textContent = 'Torrent metadata loaded, but no playable video file was found.';
                         return;
                     }
 
+                    console.info('[WebTorrent] Selected video file:', videoFiles[0].name, 'Size:', videoFiles[0].length);
                     player.innerHTML = '';
                     const videoHost = document.createElement('div');
                     videoHost.style.cssText = 'width:100%;height:100%;background:#000;';
@@ -594,48 +645,104 @@
                         if (requestId !== playbackRequest) return;
 
                         if (error) {
-                            console.error('Could not render torrent video:', error);
-                            status.textContent = `Could not play this video: ${error.message || error}`;
+                            console.error('[WebTorrent] Could not render torrent video:', error);
+                            player.textContent = `Could not play this video: ${error.message || error}`;
                             return;
                         }
 
+                        console.info('[WebTorrent] Video element created:', mediaElement);
                         if (mediaElement && mediaElement.tagName === 'VIDEO') {
                             mediaElement.style.cssText = 'display:block;width:100%;height:100%;max-height:100%;background:#000;object-fit:contain;';
                             mediaElement.playsInline = true;
+                            mediaElement.addEventListener('error', () => {
+                                console.error('[WebTorrent] HTML video playback error:', mediaElement.error);
+                            });
+                            mediaElement.addEventListener('playing', () => {
+                                console.info('[WebTorrent] Video playback started.');
+                            });
+                            mediaElement.addEventListener('waiting', () => {
+                                console.warn('[WebTorrent] Video is waiting for more data.');
+                            });
                         }
                     });
                 });
 
+                console.info('[WebTorrent] client.add() returned torrent:', activeTorrent);
+
+                activeTorrent.on('infoHash', () => {
+                    console.info('[WebTorrent] Info hash event:', activeTorrent.infoHash);
+                });
+
+                activeTorrent.on('metadata', () => {
+                    console.info('[WebTorrent] Metadata event received.');
+                });
+
+                activeTorrent.on('ready', () => {
+                    console.info('[WebTorrent] Torrent ready. Files:', activeTorrent.files.length);
+                });
+
+                activeTorrent.on('tracker', (...args) => {
+                    console.info('[WebTorrent] Tracker event:', ...args);
+                });
+
+                activeTorrent.on('wire', wire => {
+                    if (requestId !== playbackRequest) return;
+                    console.info('[WebTorrent] Peer connection established:', {
+                        peerCount: activeTorrent.numPeers,
+                        remoteAddress: wire && wire.remoteAddress
+                    });
+                    if (player.contains(status)) {
+                        status.textContent = `Connected to ${activeTorrent.numPeers} peer(s). Waiting for torrent metadata…`;
+                    }
+                });
+
+                activeTorrent.on('noPeers', announceType => {
+                    if (requestId !== playbackRequest) return;
+                    console.warn('[WebTorrent] Tracker reported no peers. Announce type:', announceType);
+                });
+
+                activeTorrent.on('download', bytes => {
+                    if (requestId !== playbackRequest) return;
+                    console.info('[WebTorrent] Downloaded bytes:', bytes, 'Total:', activeTorrent.downloaded, 'Peers:', activeTorrent.numPeers);
+                    if (player.contains(status)) {
+                        status.textContent = `Receiving data from ${activeTorrent.numPeers} peer(s)…`;
+                    }
+                });
+
+                activeTorrent.on('done', () => {
+                    console.info('[WebTorrent] Torrent download completed.');
+                });
+
                 activeTorrent.on('warning', error => {
                     if (requestId === playbackRequest) {
-                        console.warn('WebTorrent warning:', error);
+                        console.warn('[WebTorrent] Torrent warning:', error);
                     }
                 });
 
                 activeTorrent.on('error', error => {
                     if (requestId !== playbackRequest) return;
-                    console.error('WebTorrent error:', error);
+                    console.error('[WebTorrent] Torrent error:', error);
                     status.textContent = `Torrent error: ${error.message || error}`;
                 });
 
-                activeTorrent.on('wire', () => {
-                    if (requestId === playbackRequest && player.contains(status)) {
-                        status.textContent = `Connected to ${activeTorrent.numPeers} peer(s). Waiting for torrent metadata…`;
-                    }
-                });
-
-                activeTorrent.on('download', () => {
-                    if (requestId === playbackRequest && player.contains(status)) {
-                        status.textContent = `Receiving data from ${activeTorrent.numPeers} peer(s)…`;
-                    }
-                });
+                peerWaitTimer = setTimeout(() => {
+                    if (requestId !== playbackRequest || !player.contains(status)) return;
+                    console.warn('[WebTorrent] Still waiting after 30 seconds.', {
+                        peerCount: activeTorrent ? activeTorrent.numPeers : 0,
+                        progress: activeTorrent ? activeTorrent.progress : null,
+                        downloaded: activeTorrent ? activeTorrent.downloaded : null,
+                        torrent: activeTorrent ? activeTorrent.infoHash : infoHash
+                    });
+                    status.textContent = 'Still waiting for WebTorrent peers. Check the browser console for tracker and peer diagnostics.';
+                }, 30000);
             } catch (error) {
-                console.error('Could not start WebTorrent:', error);
+                console.error('[WebTorrent] Could not start torrent:', error);
                 status.textContent = `Could not start torrent: ${error.message || error}`;
             }
         };
 
         window.addEventListener('beforeunload', () => {
+            console.info('[WebTorrent] Page unloading; destroying client.');
             client.destroy();
         });
     </script>

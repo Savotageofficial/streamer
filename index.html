@@ -537,8 +537,9 @@
             renderStreams(allStreams);
         });
     </script>
+    <script src="https://cdn.jsdelivr.net/npm/webtorrent@1.9.7/webtorrent.min.js"></script>
     <script type="module">
-        import WebTorrent from 'https://esm.sh/webtorrent@1.9.7';
+        const WebTorrent = window.WebTorrent;
 
         const player = document.getElementById('player');
         const client = new WebTorrent();

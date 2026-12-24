@@ -711,21 +711,7 @@
                     );
                     const file = browserFriendlyFiles[0] || videoFiles[0];
                     console.info('[WebTorrent] Selected video file:', file.name, 'Size:', file.length);
-                    console.info('[WebTorrent] Torrent piece length:', torrent.pieceLength);
                     console.info('[WebTorrent] Deselected all torrent files; only stream-requested pieces should be fetched.');
-
-                    // Observe the actual HTTP byte ranges requested by the browser.
-                    // This tells us whether the browser asks for the whole file or
-                    // WebTorrent is fetching extra pieces around a smaller range.
-                    file.on('stream', ({ stream, file: streamedFile, req }) => {
-                        console.info('[WebTorrent] Browser media request:', {
-                            file: streamedFile.name,
-                            destination: req.destination,
-                            method: req.method,
-                            range: req.headers && req.headers.range,
-                            userAgent: req.headers && req.headers['user-agent']
-                        });
-                    });
 
                     player.innerHTML = '';
                     const video = document.createElement('video');
@@ -760,14 +746,6 @@
                     });
                     video.addEventListener('waiting', () => {
                         console.warn('[WebTorrent] Video is waiting for more data.');
-                    });
-                    video.addEventListener('progress', () => {
-                        const ranges = Array.from({ length: video.buffered.length }, (_, index) => ({
-                            start: video.buffered.start(index),
-                            end: video.buffered.end(index),
-                            secondsAhead: Math.max(0, video.buffered.end(index) - video.currentTime)
-                        }));
-                        console.info('[WebTorrent] Browser buffered ranges:', ranges);
                     });
                     video.addEventListener('error', () => {
                         const mediaError = video.error;

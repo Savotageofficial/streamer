@@ -553,7 +553,7 @@
                     throw new Error('This browser does not support service workers.');
                 }
 
-                const module = await import('https://esm.sh/webtorrent@2.5.19');
+                const module = await import('https://esm.sh/webtorrent@2.5.19/dist/webtorrent.min.js');
                 const WebTorrent = module.default;
                 console.info('[WebTorrent] Module loaded.');
                 console.info('[WebTorrent] WebRTC support:', WebTorrent.WEBRTC_SUPPORT);

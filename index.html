@@ -400,6 +400,11 @@
         searchInput.addEventListener('input', filterStreams);
 
         submitButton.addEventListener('click', async () => {
+            activeHash = null;
+            activeStream = null;
+            selectionBar.classList.remove('visible');
+            document.body.classList.remove('has-selection');
+
             const id = inputField.value.trim();
             if (!/^tt\d+$/.test(id)) {
                 document.getElementById('streamList').textContent = 'Enter a valid IMDb ID.';

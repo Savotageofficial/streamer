@@ -106,6 +106,64 @@
             color: #bbb;
             word-break: break-word;
         }
+        .selection-bar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 20;
+            display: none;
+            align-items: center;
+            gap: 14px;
+            padding: 12px 16px;
+            background: #191919;
+            border-top: 1px solid #444;
+            box-shadow: 0 -8px 24px #0008;
+        }
+        .selection-bar.visible { display: flex; }
+        .selection-info { flex: 1; min-width: 0; }
+        .selection-label {
+            color: #999;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .08em;
+        }
+        .selection-name {
+            margin-top: 3px;
+            overflow: hidden;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 600;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .selection-actions { display: flex; gap: 8px; }
+        .selection-actions button {
+            padding: 9px 13px;
+            border: 1px solid #555;
+            border-radius: 7px;
+            background: #292929;
+            color: #eee;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .selection-actions button:hover { background: #383838; }
+        .selection-actions .primary {
+            border-color: #e23636;
+            background: #e23636;
+            color: #fff;
+        }
+        .selection-actions .primary:hover { background: #c92d2d; }
+        body.has-selection { padding-bottom: 76px; }
+        @media (max-width: 600px) {
+            .selection-bar { align-items: stretch; flex-direction: column; gap: 9px; padding: 10px 12px; }
+            .selection-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .selection-actions button { padding: 10px 5px; font-size: 12px; }
+            body.has-selection { padding-bottom: 125px; }
+        }
         @media (max-width: 800px) {
             .topbar { flex-wrap: wrap; }
             .movie-search { flex-basis: 100%; max-width: none; }
@@ -129,6 +187,18 @@
         <div id="streamList"></div>
     </aside>
 
+    <div id="selectionBar" class="selection-bar" aria-live="polite">
+        <div class="selection-info">
+            <div class="selection-label">Selected stream</div>
+            <div id="selectionName" class="selection-name">No stream selected</div>
+        </div>
+        <div class="selection-actions">
+            <button id="downloadBtn" type="button">Direct download</button>
+            <button id="streamBtn" class="primary" type="button">Stream</button>
+            <button id="magnetBtn" type="button">Open magnet</button>
+        </div>
+    </div>
+
     <script>
         const searchInput = document.getElementById('streamSearch');
         const inputField = document.getElementById('userInput');
@@ -138,6 +208,39 @@
 
         let allStreams = [];
         let activeHash = null;
+        let activeStream = null;
+
+        const selectionBar = document.getElementById('selectionBar');
+        const selectionName = document.getElementById('selectionName');
+
+        function updateSelectionBar(stream) {
+            activeStream = stream;
+            activeHash = stream.infoHash;
+            selectionName.textContent = stream.name || stream.title || stream.infoHash;
+            selectionBar.classList.add('visible');
+            document.body.classList.add('has-selection');
+        }
+
+        function openWebtor(mode) {
+            if (!activeHash || !/^[a-f0-9]{40}$/i.test(activeHash)) {
+                alert('This stream does not contain a valid torrent info hash.');
+                return;
+            }
+            const url = `https://webtor.io/${encodeURIComponent(activeHash)}`;
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        function openMagnet() {
+            if (!activeHash || !/^[a-f0-9]{40}$/i.test(activeHash)) {
+                alert('This stream does not contain a valid torrent info hash.');
+                return;
+            }
+            window.location.href = `magnet:?xt=urn:btih:${activeHash}`;
+        }
+
+        document.getElementById('downloadBtn').addEventListener('click', () => openWebtor('download'));
+        document.getElementById('streamBtn').addEventListener('click', () => openWebtor('stream'));
+        document.getElementById('magnetBtn').addEventListener('click', openMagnet);
 
         const movieSearch = document.getElementById('movieSearch');
         const movieDropdown = document.getElementById('movieDropdown');
@@ -255,7 +358,7 @@
         }
 
         function selectStream(stream, element) {
-            activeHash = stream.infoHash;
+            updateSelectionBar(stream);
             document.querySelectorAll('.stream.active').forEach(el => el.classList.remove('active'));
             element.classList.add('active');
         }
@@ -315,6 +418,9 @@
 
             allStreams = streams;
             activeHash = null;
+            activeStream = null;
+            selectionBar.classList.remove('visible');
+            document.body.classList.remove('has-selection');
             searchInput.value = '';
             searchInput.disabled = false;
             renderStreams(allStreams);

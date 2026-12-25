@@ -221,13 +221,15 @@
             document.body.classList.add('has-selection');
         }
 
-        function openWebtor(mode) {
-            if (!activeHash || !/^[a-f0-9]{40}$/i.test(activeHash)) {
+        function openWebtor() {
+            const infoHash = String(activeHash || '').trim();
+            if (!/^[a-f0-9]{40}$/i.test(infoHash)) {
                 alert('This stream does not contain a valid torrent info hash.');
                 return;
             }
-            const url = `https://webtor.io/${encodeURIComponent(activeHash)}`;
-            window.open(url, '_blank', 'noopener,noreferrer');
+
+            // Navigate the current tab directly to Webtor. This avoids popup blockers.
+            window.location.assign(`https://webtor.io/${infoHash}`);
         }
 
         function openMagnet() {
@@ -238,8 +240,8 @@
             window.location.href = `magnet:?xt=urn:btih:${activeHash}`;
         }
 
-        document.getElementById('downloadBtn').addEventListener('click', () => openWebtor('download'));
-        document.getElementById('streamBtn').addEventListener('click', () => openWebtor('stream'));
+        document.getElementById('downloadBtn').addEventListener('click', openWebtor);
+        document.getElementById('streamBtn').addEventListener('click', openWebtor);
         document.getElementById('magnetBtn').addEventListener('click', openMagnet);
 
         const movieSearch = document.getElementById('movieSearch');

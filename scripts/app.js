@@ -1,28 +1,39 @@
 // DOM references
 const movieSearch = document.getElementById('movieSearch');
 const movieDropdown = document.getElementById('movieDropdown');
-const inputField = document.getElementById('userInput');
-const submitButton = document.getElementById('submitBtn');
-const searchInput = document.getElementById('streamSearch');
+const titleBackdrop = document.getElementById('titleBackdrop');
+const titleType = document.getElementById('titleType');
+const titleName = document.getElementById('titleName');
+const titleOverview = document.getElementById('titleOverview');
+const titleYear = document.getElementById('titleYear');
+const seasonPanel = document.getElementById('seasonPanel');
+const seasonList = document.getElementById('seasonList');
+const streamsPanel = document.getElementById('streamsPanel');
+const streamsKicker = document.getElementById('streamsKicker');
+const streamsHeading = document.getElementById('streamsHeading');
+const streamSearch = document.getElementById('streamSearch');
 const streamList = document.getElementById('streamList');
-const listHeader = document.getElementById('listHeader');
 const selectionBar = document.getElementById('selectionBar');
 const selectionName = document.getElementById('selectionName');
-const seriesSelectors = document.getElementById('seriesSelectors');
-const seasonSelect = document.getElementById('seasonSelect');
 
 // Application state
-const imdbId = new URLSearchParams(window.location.search).get('id');
+const imdbIdFromUrl = new URLSearchParams(window.location.search).get('id');
 let allStreams = [];
 let activeHash = null;
+let activeStream = null;
 let searchTimeout;
 let searchRequestId = 0;
+let mediaSelectionId = 0;
 let selectedMediaType = null;
 let selectedTmdbId = null;
-let mediaSelectionId = 0;
+let selectedImdbId = null;
+let selectedTitle = null;
+let selectedSeason = null;
+let seasons = [];
 
 // Selection and stream actions
 function updateSelectionBar(stream) {
+    activeStream = stream;
     activeHash = stream.infoHash;
     selectionName.textContent = stream.name || stream.title || stream.infoHash;
     selectionBar.classList.add('visible');
@@ -31,30 +42,24 @@ function updateSelectionBar(stream) {
 
 function clearSelection() {
     activeHash = null;
+    activeStream = null;
     selectionBar.classList.remove('visible');
     document.body.classList.remove('has-selection');
-    selectionName.textContent = 'No stream selected';
-    document.querySelectorAll('.stream.active').forEach(element => {
-        element.classList.remove('active');
-    });
+    document.querySelectorAll('.stream-option.active').forEach(element => element.classList.remove('active'));
 }
 
 function selectStream(stream, element) {
     updateSelectionBar(stream);
-    document.querySelectorAll('.stream.active').forEach(active => {
-        active.classList.remove('active');
-    });
+    document.querySelectorAll('.stream-option.active').forEach(active => active.classList.remove('active'));
     element.classList.add('active');
 }
 
 function openWebtor() {
     const infoHash = String(activeHash || '').trim();
-
     if (!/^[a-f0-9]{40}$/i.test(infoHash)) {
         alert('This stream does not contain a valid torrent info hash.');
         return;
     }
-
     window.location.assign(`https://webtor.io/${infoHash}`);
 }
 
@@ -63,7 +68,6 @@ function openMagnet() {
         alert('This stream does not contain a valid torrent info hash.');
         return;
     }
-
     window.location.href = `magnet:?xt=urn:btih:${activeHash}`;
 }
 
@@ -71,56 +75,9 @@ document.getElementById('downloadBtn').addEventListener('click', openWebtor);
 document.getElementById('streamBtn').addEventListener('click', openWebtor);
 document.getElementById('magnetBtn').addEventListener('click', openMagnet);
 
-// Series season selection
-function resetSeriesSelectors() {
-    seasonSelect.innerHTML = '<option value="">Select season</option>';
-    seasonSelect.disabled = true;
-}
-
-async function loadSeasons(tmdbId, selectionId) {
-    seasonSelect.innerHTML = '<option value="">Loading seasons...</option>';
-    seasonSelect.disabled = true;
-
-    try {
-        const response = await fetch(`/api/episodes?id=${encodeURIComponent(tmdbId)}`);
-        if (!response.ok) throw new Error(`Season lookup failed: HTTP ${response.status}`);
-
-        const data = await response.json();
-        if (selectionId !== mediaSelectionId) return;
-
-        seasonSelect.innerHTML = '<option value="">Select season</option>';
-        for (const season of data.seasons || []) {
-            const option = document.createElement('option');
-            option.value = season.season_number;
-            option.textContent = `${season.name || `Season ${season.season_number}`} (${season.episode_count} episodes)`;
-            seasonSelect.appendChild(option);
-        }
-
-        seasonSelect.disabled = !data.seasons?.length;
-        if (!data.seasons?.length) seasonSelect.innerHTML = '<option value="">No seasons available</option>';
-    } catch (error) {
-        if (selectionId !== mediaSelectionId) return;
-        console.error('Failed to load seasons:', error);
-        seasonSelect.innerHTML = '<option value="">Failed to load seasons</option>';
-    }
-}
-
-seasonSelect.addEventListener('change', () => {
-    mediaSelectionId++;
-    clearSelection();
-    allStreams = [];
-    searchInput.value = '';
-    searchInput.disabled = true;
-    listHeader.textContent = 'Streams';
-    streamList.textContent = seasonSelect.value
-        ? 'Season selected. Press Load to retrieve its streams.'
-        : 'Choose a season before loading series streams.';
-});
-
-// Movie and series search
+// Search movies and series
 movieSearch.addEventListener('input', () => {
     clearTimeout(searchTimeout);
-
     const query = movieSearch.value.trim();
     const requestId = ++searchRequestId;
 
@@ -130,34 +87,30 @@ movieSearch.addEventListener('input', () => {
         return;
     }
 
-    movieDropdown.innerHTML = '<div class="movie-option">Searching...</div>';
+    movieDropdown.innerHTML = '<div class="movie-empty">Searching...</div>';
     movieDropdown.style.display = 'block';
-    searchTimeout = setTimeout(() => searchMovies(query, requestId), 300);
+    searchTimeout = setTimeout(() => searchTitles(query, requestId), 300);
 });
 
-async function searchMovies(query, requestId) {
+async function searchTitles(query, requestId) {
     try {
         const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
         if (!response.ok) throw new Error(`Search failed: HTTP ${response.status}`);
-
         const data = await response.json();
         if (requestId !== searchRequestId) return;
-
-        renderMovieResults(data.results || []);
+        renderSearchResults(data.results || []);
     } catch (error) {
         if (requestId !== searchRequestId) return;
-
         console.error('Movie and series search failed:', error);
-        movieDropdown.innerHTML = '<div class="movie-option">Search failed. Try again.</div>';
+        movieDropdown.innerHTML = '<div class="movie-empty">Search failed. Try again.</div>';
         movieDropdown.style.display = 'block';
     }
 }
 
-function renderMovieResults(results) {
+function renderSearchResults(results) {
     movieDropdown.innerHTML = '';
-
     if (!results.length) {
-        movieDropdown.innerHTML = '<div class="movie-option">No movies or series found.</div>';
+        movieDropdown.innerHTML = '<div class="movie-empty">No movies or series found.</div>';
         movieDropdown.style.display = 'block';
         return;
     }
@@ -167,144 +120,208 @@ function renderMovieResults(results) {
         const title = isMovie ? item.title : item.name;
         const releaseDate = isMovie ? item.release_date : item.first_air_date;
         const year = releaseDate ? releaseDate.slice(0, 4) : 'Year unknown';
-        const type = isMovie ? 'Movie' : 'TV Series';
-
-        const option = document.createElement('div');
+        const option = document.createElement('button');
+        option.type = 'button';
         option.className = 'movie-option';
 
-        const titleElement = document.createElement('div');
+        if (item.poster_path) {
+            const poster = document.createElement('img');
+            poster.className = 'movie-poster';
+            poster.alt = '';
+            poster.loading = 'lazy';
+            poster.src = `https://image.tmdb.org/t/p/w92${item.poster_path}`;
+            poster.onerror = () => {
+                const fallback = document.createElement('span');
+                fallback.className = 'movie-poster-placeholder';
+                fallback.textContent = '▧';
+                poster.replaceWith(fallback);
+            };
+            option.appendChild(poster);
+        } else {
+            const fallback = document.createElement('span');
+            fallback.className = 'movie-poster-placeholder';
+            fallback.textContent = '▧';
+            option.appendChild(fallback);
+        }
+
+        const copy = document.createElement('span');
+        copy.className = 'movie-result-copy';
+        const titleElement = document.createElement('span');
         titleElement.className = 'movie-title';
-        titleElement.textContent = title;
-
-        const metaElement = document.createElement('div');
+        titleElement.textContent = title || 'Untitled';
+        const metaElement = document.createElement('span');
         metaElement.className = 'movie-meta';
-        metaElement.textContent = `${type} • ${year}`;
-
-        option.append(titleElement, metaElement);
-        option.addEventListener('click', () => selectMovie(item, title));
+        metaElement.textContent = `${isMovie ? 'Movie' : 'TV Series'} · ${year}`;
+        copy.append(titleElement, metaElement);
+        option.appendChild(copy);
+        option.addEventListener('click', () => selectTitle(item));
         movieDropdown.appendChild(option);
     }
-
     movieDropdown.style.display = 'block';
 }
 
-async function selectMovie(item, title) {
-    searchRequestId++;
+// Select a title and automatically prepare its available content.
+async function selectTitle(item) {
     const selectionId = ++mediaSelectionId;
+    searchRequestId++;
+    clearSelection();
+    resetBrowseState();
 
     selectedMediaType = item.media_type;
-    selectedTmdbId = item.media_type === 'tv' ? item.id : null;
-    resetSeriesSelectors();
-    seriesSelectors.hidden = item.media_type !== 'tv';
+    selectedTmdbId = String(item.id);
+    selectedTitle = item.media_type === 'movie' ? item.title : item.name;
+    selectedSeason = null;
+    selectedImdbId = null;
 
-    // A new title invalidates any previously loaded stream list.
-    clearSelection();
-    allStreams = [];
-    searchInput.value = '';
-    searchInput.disabled = true;
-    listHeader.textContent = 'Streams';
-    streamList.textContent = item.media_type === 'tv'
-        ? 'Choose a season before loading series streams.'
-        : 'Ready to load movie streams.';
-    inputField.value = 'Looking up IMDb ID...';
-    inputField.disabled = true;
-
-    movieSearch.value = title;
-    movieDropdown.style.display = 'none';
+    const isMovie = selectedMediaType === 'movie';
+    const releaseDate = isMovie ? item.release_date : item.first_air_date;
+    titleType.textContent = isMovie ? 'MOVIE' : 'TV SERIES';
+    titleName.textContent = selectedTitle || 'Untitled';
+    titleOverview.textContent = item.overview || 'No description is available for this title.';
+    titleYear.textContent = releaseDate ? releaseDate.slice(0, 4) : '';
+    setBackdrop(item.backdrop_path || item.poster_path);
+    movieSearch.value = selectedTitle || '';
     movieDropdown.innerHTML = '';
-
-    if (item.media_type === 'tv') {
-        loadSeasons(item.id, selectionId);
-    }
+    movieDropdown.style.display = 'none';
 
     try {
-        const params = new URLSearchParams({
-            id: String(item.id),
-            type: item.media_type
-        });
+        const params = new URLSearchParams({ id: selectedTmdbId, type: selectedMediaType });
         const response = await fetch(`/api/imdb?${params}`);
         if (!response.ok) throw new Error(`IMDb lookup failed: HTTP ${response.status}`);
-
         const data = await response.json();
         if (selectionId !== mediaSelectionId) return;
-
         if (!data.imdb_id) {
-            inputField.value = '';
-            alert('No IMDb ID was found for this title.');
+            showMessage(isMovie ? 'No IMDb ID is available for this movie.' : 'No IMDb ID is available for this series.');
             return;
         }
 
-        inputField.value = data.imdb_id;
+        selectedImdbId = data.imdb_id;
+        if (isMovie) {
+            streamsPanel.hidden = false;
+            streamsKicker.textContent = 'AVAILABLE SOURCES';
+            streamsHeading.textContent = 'Streams';
+            streamList.innerHTML = '<div class="panel-message">Finding available streams...</div>';
+            await loadMovieStreams(selectionId);
+        } else {
+            seasonPanel.hidden = false;
+            streamsPanel.hidden = true;
+            seasonList.innerHTML = '<div class="panel-message">Loading seasons...</div>';
+            await loadSeasons(selectionId);
+        }
     } catch (error) {
         if (selectionId !== mediaSelectionId) return;
-        console.error('Failed to retrieve IMDb ID:', error);
-        inputField.value = '';
-        alert('Could not retrieve the IMDb ID. Please try again.');
-    } finally {
-        if (selectionId === mediaSelectionId) inputField.disabled = false;
+        console.error('Could not prepare selected title:', error);
+        showMessage('Could not load title information. Please try again.');
     }
 }
 
-document.addEventListener('click', event => {
-    if (!event.target.closest('.movie-search')) {
-        movieDropdown.style.display = 'none';
+function setBackdrop(path) {
+    if (!path) {
+        titleBackdrop.style.backgroundImage = '';
+        titleBackdrop.classList.remove('visible');
+        return;
     }
-});
-
-// Stream retrieval, rendering, and filtering
-async function fetchStreams(url) {
-    try {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`HTTP error! Status: ${response.status}`);
-
-        const data = await response.json();
-        return data.streams || [];
-    } catch (error) {
-        console.error('Failed to fetch streams:', error);
-        return [];
-    }
+    titleBackdrop.style.backgroundImage = `url("https://image.tmdb.org/t/p/w1280${path}")`;
+    titleBackdrop.classList.add('visible');
 }
 
-function renderStreams(streams) {
+function resetBrowseState() {
+    allStreams = [];
+    selectedSeason = null;
+    seasons = [];
+    seasonPanel.hidden = true;
+    streamsPanel.hidden = true;
+    seasonList.innerHTML = '';
     streamList.innerHTML = '';
-    listHeader.textContent = `Streams (${streams.length}/${allStreams.length})`;
+    streamSearch.value = '';
+    streamSearch.disabled = true;
+    streamsHeading.textContent = 'Streams';
+    streamsKicker.textContent = 'AVAILABLE SOURCES';
+}
 
-    if (!streams.length) {
-        streamList.textContent = 'No matches';
+function showMessage(message) {
+    seasonPanel.hidden = false;
+    seasonList.innerHTML = '';
+    const note = document.createElement('div');
+    note.className = 'panel-message';
+    note.textContent = message;
+    seasonList.appendChild(note);
+}
+
+async function loadSeasons(selectionId) {
+    const response = await fetch(`/api/episodes?id=${encodeURIComponent(selectedTmdbId)}`);
+    if (!response.ok) throw new Error(`Season lookup failed: HTTP ${response.status}`);
+    const data = await response.json();
+    if (selectionId !== mediaSelectionId) return;
+
+    seasons = data.seasons || [];
+    seasonList.innerHTML = '';
+    if (!seasons.length) {
+        seasonList.innerHTML = '<div class="panel-message">No seasons are available for this series.</div>';
         return;
     }
 
-    for (const stream of streams) {
-        const element = document.createElement('div');
-        element.className = 'stream' + (stream.infoHash === activeHash ? ' active' : '');
-
-        const name = document.createElement('div');
-        name.className = 'name';
-        name.textContent = stream.name;
-
-        const title = document.createElement('div');
-        title.className = 'title';
-        title.textContent = stream.episodeLabel
-            ? `${stream.episodeLabel} • ${stream.title || ''}`
-            : stream.title;
-
-        element.append(name, title);
-        element.addEventListener('click', () => selectStream(stream, element));
-        streamList.appendChild(element);
+    for (const season of seasons) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'season-option';
+        button.dataset.season = season.season_number;
+        const name = document.createElement('span');
+        name.className = 'season-name';
+        name.textContent = season.name || `Season ${season.season_number}`;
+        const meta = document.createElement('span');
+        meta.className = 'season-meta';
+        meta.textContent = `${season.episode_count} ${season.episode_count === 1 ? 'episode' : 'episodes'}`;
+        button.append(name, meta);
+        button.addEventListener('click', () => selectSeason(season, button));
+        seasonList.appendChild(button);
     }
 }
 
-function filterStreams() {
-    const terms = searchInput.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const filteredStreams = allStreams.filter(stream => {
-        const text = `${stream.name} ${stream.title}`.toLowerCase();
-        return terms.every(term => text.includes(term));
-    });
+async function selectSeason(season, button) {
+    const selectionId = ++mediaSelectionId;
+    selectedSeason = season.season_number;
+    clearSelection();
+    document.querySelectorAll('.season-option.active').forEach(element => element.classList.remove('active'));
+    button.classList.add('active');
 
-    renderStreams(filteredStreams);
+    streamsPanel.hidden = false;
+    streamsKicker.textContent = 'SEASON SOURCES';
+    streamsHeading.textContent = season.name || `Season ${season.season_number}`;
+    streamSearch.value = '';
+    streamSearch.disabled = true;
+    allStreams = [];
+    streamList.innerHTML = '<div class="panel-message">Loading streams for this season...</div>';
+
+    try {
+        const streams = await fetchSeasonStreams(selectedImdbId, selectedTmdbId, season.season_number, selectionId);
+        if (selectionId !== mediaSelectionId) return;
+        allStreams = streams;
+        streamSearch.disabled = !streams.length;
+        if (!streams.length) {
+            streamList.innerHTML = '<div class="panel-message">No streams found for this season.</div>';
+            return;
+        }
+        renderStreams(allStreams);
+    } catch (error) {
+        if (selectionId !== mediaSelectionId) return;
+        console.error('Failed to load season streams:', error);
+        streamList.innerHTML = '<div class="panel-message">Could not load this season. Please try again.</div>';
+    }
 }
 
-searchInput.addEventListener('input', filterStreams);
+async function loadMovieStreams(selectionId) {
+    const url = `https://torrentio.strem.fun/stream/movie/${encodeURIComponent(selectedImdbId)}.json`;
+    const streams = await fetchStreams(url);
+    if (selectionId !== mediaSelectionId) return;
+    allStreams = streams;
+    streamSearch.disabled = !streams.length;
+    if (!streams.length) {
+        streamList.innerHTML = '<div class="panel-message">No streams found for this movie.</div>';
+        return;
+    }
+    renderStreams(allStreams);
+}
 
 // Retrieve every episode's streams for a selected season.
 async function fetchSeasonStreams(imdb, tmdbId, seasonNumber, selectionId) {
@@ -328,7 +345,6 @@ async function fetchSeasonStreams(imdb, tmdbId, seasonNumber, selectionId) {
         }));
 
         if (selectionId !== mediaSelectionId) return [];
-
         for (const result of results) {
             const episodeLabel = `S${seasonNumber}E${String(result.episode.episode_number).padStart(2, '0')}`;
             for (const stream of result.streams) {
@@ -339,76 +355,98 @@ async function fetchSeasonStreams(imdb, tmdbId, seasonNumber, selectionId) {
             }
         }
     }
-
     return collected;
 }
 
-// Load streams for the selected movie or the selected season of a series.
-submitButton.addEventListener('click', async () => {
-    if (submitButton.disabled) return;
+async function fetchStreams(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Stream provider returned HTTP ${response.status}`);
+    const data = await response.json();
+    return data.streams || [];
+}
 
-    const id = inputField.value.trim();
-    if (!/^tt\d+$/.test(id)) {
-        streamList.textContent = 'Select a title or enter a valid IMDb ID.';
+function renderStreams(streams) {
+    streamList.innerHTML = '';
+    if (!streams.length) {
+        streamList.innerHTML = '<div class="panel-message">No matching streams.</div>';
         return;
     }
 
-    const selectionId = mediaSelectionId;
-    let streams;
+    for (const stream of streams) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'stream-option';
+        if (stream.infoHash === activeHash) button.classList.add('active');
 
-    if (selectedMediaType === 'tv') {
-        if (!selectedTmdbId) {
-            streamList.textContent = 'Choose a TV series from the search results first.';
-            return;
+        const name = document.createElement('span');
+        name.className = 'stream-name';
+        name.textContent = stream.name || 'Unnamed source';
+        const title = document.createElement('span');
+        title.className = 'stream-title';
+        title.textContent = stream.title || '';
+        button.append(name, title);
+
+        if (stream.episodeLabel) {
+            const episode = document.createElement('span');
+            episode.className = 'stream-episode';
+            episode.textContent = stream.episodeLabel;
+            button.appendChild(episode);
         }
 
-        if (seasonSelect.value === '') {
-            streamList.textContent = 'Choose a season before loading series streams.';
-            seasonSelect.focus();
-            return;
-        }
+        button.addEventListener('click', () => selectStream(stream, button));
+        streamList.appendChild(button);
     }
+}
 
-    submitButton.disabled = true;
-    clearSelection();
-    allStreams = [];
-    searchInput.value = '';
-    searchInput.disabled = true;
-    listHeader.textContent = 'Streams';
-    streamList.textContent = selectedMediaType === 'tv'
-        ? 'Loading streams for every episode in this season...'
-        : 'Loading streams...';
+function filterStreams() {
+    const terms = streamSearch.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const filtered = allStreams.filter(stream => {
+        const text = `${stream.name || ''} ${stream.title || ''} ${stream.episodeLabel || ''}`.toLowerCase();
+        return terms.every(term => text.includes(term));
+    });
+    renderStreams(filtered);
+}
 
-    try {
-        if (selectedMediaType === 'tv') {
-            streams = await fetchSeasonStreams(id, selectedTmdbId, seasonSelect.value, selectionId);
-        } else {
-            const url = `https://torrentio.strem.fun/stream/movie/${encodeURIComponent(id)}.json`;
-            streams = await fetchStreams(url);
-        }
+streamSearch.addEventListener('input', filterStreams);
 
-        if (selectionId !== mediaSelectionId) return;
-        allStreams = streams;
-        searchInput.disabled = !streams.length;
-
-        if (!streams.length) {
-            listHeader.textContent = 'Streams (0)';
-            streamList.textContent = 'No streams found';
-            return;
-        }
-
-        renderStreams(allStreams);
-    } catch (error) {
-        if (selectionId !== mediaSelectionId) return;
-        console.error('Failed to load season streams:', error);
-        streamList.textContent = 'Could not load this season. Please try again.';
-    } finally {
-        submitButton.disabled = false;
-    }
+document.addEventListener('click', event => {
+    if (!event.target.closest('.movie-search')) movieDropdown.style.display = 'none';
 });
 
 // Support direct movie links such as ?id=tt1234567.
-if (imdbId && /^tt\d+$/.test(imdbId)) {
-    inputField.value = imdbId;
-    setTimeout(() => submitButton.click(), 100);
+async function loadMovieFromImdb(imdb) {
+    const selectionId = ++mediaSelectionId;
+    resetBrowseState();
+    selectedMediaType = 'movie';
+    selectedImdbId = imdb;
+    selectedTitle = 'Movie';
+    titleType.textContent = 'MOVIE';
+    titleName.textContent = 'Loading movie';
+    titleOverview.textContent = 'Looking up title information...';
+    titleYear.textContent = '';
+    streamsPanel.hidden = false;
+    streamsHeading.textContent = 'Streams';
+    streamList.innerHTML = '<div class="panel-message">Finding available streams...</div>';
+    try {
+        const response = await fetch(`https://api.themoviedb.org/3/find/${encodeURIComponent(imdb)}?external_source=imdb_id`);
+        if (response.ok) {
+            const data = await response.json();
+            const item = data.movie_results?.[0];
+            if (item) {
+                selectedTitle = item.title;
+                titleName.textContent = item.title;
+                titleOverview.textContent = item.overview || ' ';
+                titleYear.textContent = item.release_date ? item.release_date.slice(0, 4) : '';
+                setBackdrop(item.backdrop_path || item.poster_path);
+            }
+        }
+        await loadMovieStreams(selectionId);
+    } catch (error) {
+        console.error('Could not load direct movie link:', error);
+        streamList.innerHTML = '<div class="panel-message">Could not load this movie.</div>';
+    }
+}
+
+if (imdbIdFromUrl && /^tt\d+$/.test(imdbIdFromUrl)) {
+    loadMovieFromImdb(imdbIdFromUrl);
 }

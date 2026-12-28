@@ -179,6 +179,7 @@ async function selectTitle(item) {
     titleName.textContent = selectedTitle || 'Untitled';
     titleOverview.textContent = item.overview || 'No description is available for this title.';
     titleYear.textContent = releaseDate ? releaseDate.slice(0, 4) : '';
+    detailPage.classList.add('has-title');
     setBackdrop(item.backdrop_path || item.poster_path);
     movieSearch.value = selectedTitle || '';
     movieDropdown.innerHTML = '';
@@ -422,6 +423,7 @@ document.addEventListener('click', event => {
 async function loadMovieFromImdb(imdb) {
     const selectionId = ++mediaSelectionId;
     resetBrowseState();
+    detailPage.classList.add('has-title');
     selectedMediaType = 'movie';
     selectedImdbId = imdb;
     selectedTitle = 'Movie';
@@ -438,3 +440,58 @@ async function loadMovieFromImdb(imdb) {
 if (imdbIdFromUrl && /^tt\d+$/.test(imdbIdFromUrl)) {
     loadMovieFromImdb(imdbIdFromUrl);
 }
+
+
+// Current daily trending movies and TV shows power the default-page background.
+const detailPage = document.getElementById('detailPage');
+const homeBackdropLayers = [
+    document.getElementById('homeBackdropA'),
+    document.getElementById('homeBackdropB')
+];
+let trendingBackdrops = [];
+let trendingBackdropIndex = 0;
+let activeHomeBackdropLayer = 0;
+let homeBackdropInterval = null;
+
+function showNextHomeBackdrop() {
+    if (!trendingBackdrops.length) return;
+
+    const path = trendingBackdrops[trendingBackdropIndex % trendingBackdrops.length];
+    trendingBackdropIndex++;
+
+    const nextLayer = 1 - activeHomeBackdropLayer;
+    const imageUrl = `https://image.tmdb.org/t/p/w1280${path}`;
+    const preload = new Image();
+
+    preload.onload = () => {
+        const layer = homeBackdropLayers[nextLayer];
+        layer.style.backgroundImage = `url("${imageUrl}")`;
+        layer.classList.add('visible');
+        homeBackdropLayers[activeHomeBackdropLayer].classList.remove('visible');
+        activeHomeBackdropLayer = nextLayer;
+    };
+    preload.onerror = () => {
+        if (trendingBackdropIndex < trendingBackdrops.length) showNextHomeBackdrop();
+    };
+    preload.src = imageUrl;
+}
+
+async function loadTrendingBackdrops() {
+    try {
+        const response = await fetch('/api/trending');
+        if (!response.ok) throw new Error(`Trending lookup failed: HTTP ${response.status}`);
+        const data = await response.json();
+        trendingBackdrops = data.backdrops || [];
+        if (!trendingBackdrops.length) return;
+
+        // Start with a random point in the current daily trending list.
+        trendingBackdropIndex = Math.floor(Math.random() * trendingBackdrops.length);
+        showNextHomeBackdrop();
+        if (homeBackdropInterval) clearInterval(homeBackdropInterval);
+        homeBackdropInterval = setInterval(showNextHomeBackdrop, 8000);
+    } catch (error) {
+        console.error('Could not load trending background images:', error);
+    }
+}
+
+if (!imdbIdFromUrl) loadTrendingBackdrops();

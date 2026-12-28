@@ -448,6 +448,8 @@ const homeBackdropLayers = [
     document.getElementById('homeBackdropA'),
     document.getElementById('homeBackdropB')
 ];
+const homeBackdropCaption = document.getElementById('homeBackdropCaption');
+const homeBackdropTitle = document.getElementById('homeBackdropTitle');
 let trendingBackdrops = [];
 let trendingBackdropIndex = 0;
 let activeHomeBackdropLayer = 0;
@@ -456,8 +458,9 @@ let homeBackdropInterval = null;
 function showNextHomeBackdrop() {
     if (!trendingBackdrops.length) return;
 
-    const path = trendingBackdrops[trendingBackdropIndex % trendingBackdrops.length];
+    const trendingItem = trendingBackdrops[trendingBackdropIndex % trendingBackdrops.length];
     trendingBackdropIndex++;
+    const path = trendingItem.path;
 
     const nextLayer = 1 - activeHomeBackdropLayer;
     const imageUrl = `https://image.tmdb.org/t/p/w1280${path}`;
@@ -469,6 +472,12 @@ function showNextHomeBackdrop() {
         layer.classList.add('visible');
         homeBackdropLayers[activeHomeBackdropLayer].classList.remove('visible');
         activeHomeBackdropLayer = nextLayer;
+
+        homeBackdropCaption.classList.remove('visible');
+        window.setTimeout(() => {
+            homeBackdropTitle.textContent = trendingItem.title || 'Trending now';
+            homeBackdropCaption.classList.add('visible');
+        }, 180);
     };
     preload.onerror = () => {
         if (trendingBackdropIndex < trendingBackdrops.length) showNextHomeBackdrop();

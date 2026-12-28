@@ -106,6 +106,7 @@ async function loadSeasons(tmdbId, selectionId) {
 }
 
 seasonSelect.addEventListener('change', () => {
+    mediaSelectionId++;
     clearSelection();
     allStreams = [];
     searchInput.value = '';

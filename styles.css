@@ -50,6 +50,14 @@ button { color: inherit; }
     white-space: nowrap;
 }
 
+.brand-logo {
+    display: block;
+    width: auto;
+    height: 42px;
+    max-width: min(190px, 30vw);
+    object-fit: contain;
+}
+
 .brand-mark {
     display: grid;
     width: 30px;

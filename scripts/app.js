@@ -220,7 +220,7 @@ function renderStreams(streams) {
 }
 
 function filterStreams() {
-    const terms = searchInput.value.toLowerCase().split(/\\s+/).filter(Boolean);
+    const terms = searchInput.value.toLowerCase().split(/\s+/).filter(Boolean);
     const filteredStreams = allStreams.filter(stream => {
         const text = `${stream.name} ${stream.title}`.toLowerCase();
         return terms.every(term => text.includes(term));
@@ -236,7 +236,7 @@ submitButton.addEventListener('click', async () => {
     clearSelection();
 
     const id = inputField.value.trim();
-    if (!/^tt\\d+$/.test(id)) {
+    if (!/^tt\d+$/.test(id)) {
         streamList.textContent = 'Enter a valid IMDb ID.';
         return;
     }
@@ -259,7 +259,7 @@ submitButton.addEventListener('click', async () => {
 });
 
 // Support direct links such as ?id=tt1234567
-if (imdbId && /^tt\\d+$/.test(imdbId)) {
+if (imdbId && /^tt\d+$/.test(imdbId)) {
     inputField.value = imdbId;
     setTimeout(() => submitButton.click(), 100);
 }

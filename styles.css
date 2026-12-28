@@ -360,3 +360,32 @@ button { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+/* Rotating trending backgrounds on the default landing page */
+.home-backdrop {
+    position: absolute;
+    z-index: -2;
+    inset: 0;
+    background-position: center 28%;
+    background-size: cover;
+    opacity: 0;
+    transform: scale(1.025);
+    transition: opacity 1.6s ease;
+    pointer-events: none;
+}
+
+.home-backdrop.visible { opacity: 1; }
+
+.detail-page.has-title .home-backdrop { opacity: 0; }
+
+.detail-page:not(.has-title) .backdrop-shade {
+    background:
+        linear-gradient(rgba(8,9,12,.28), rgba(8,9,12,.28)),
+        linear-gradient(90deg, rgba(12,13,16,.92) 0%, rgba(12,13,16,.68) 38%, rgba(12,13,16,.30) 68%, rgba(12,13,16,.48) 100%),
+        linear-gradient(0deg, rgba(12,13,16,.92) 0%, transparent 55%, rgba(12,13,16,.28) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .home-backdrop { transition: none; }
+}

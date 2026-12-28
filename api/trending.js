@@ -28,7 +28,10 @@ module.exports = async (req, res) => {
                 typeof item.backdrop_path === 'string' &&
                 item.backdrop_path.length > 0
             )
-            .map(item => item.backdrop_path);
+            .map(item => ({
+                path: item.backdrop_path,
+                title: item.title || item.name || 'Trending now'
+            }));
 
         res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
         return res.status(200).json({ backdrops });

@@ -359,10 +359,15 @@ async function fetchSeasonStreams(imdb, tmdbId, seasonNumber, selectionId) {
 }
 
 async function fetchStreams(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Stream provider returned HTTP ${response.status}`);
-    const data = await response.json();
-    return data.streams || [];
+    try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Stream provider returned HTTP ${response.status}`);
+        const data = await response.json();
+        return data.streams || [];
+    } catch (error) {
+        console.error('Failed to fetch streams:', error);
+        return [];
+    }
 }
 
 function renderStreams(streams) {
@@ -421,30 +426,13 @@ async function loadMovieFromImdb(imdb) {
     selectedImdbId = imdb;
     selectedTitle = 'Movie';
     titleType.textContent = 'MOVIE';
-    titleName.textContent = 'Loading movie';
-    titleOverview.textContent = 'Looking up title information...';
+    titleName.textContent = 'IMDb title';
+    titleOverview.textContent = 'Streams are being retrieved for this IMDb ID.';
     titleYear.textContent = '';
     streamsPanel.hidden = false;
     streamsHeading.textContent = 'Streams';
     streamList.innerHTML = '<div class="panel-message">Finding available streams...</div>';
-    try {
-        const response = await fetch(`https://api.themoviedb.org/3/find/${encodeURIComponent(imdb)}?external_source=imdb_id`);
-        if (response.ok) {
-            const data = await response.json();
-            const item = data.movie_results?.[0];
-            if (item) {
-                selectedTitle = item.title;
-                titleName.textContent = item.title;
-                titleOverview.textContent = item.overview || ' ';
-                titleYear.textContent = item.release_date ? item.release_date.slice(0, 4) : '';
-                setBackdrop(item.backdrop_path || item.poster_path);
-            }
-        }
-        await loadMovieStreams(selectionId);
-    } catch (error) {
-        console.error('Could not load direct movie link:', error);
-        streamList.innerHTML = '<div class="panel-message">Could not load this movie.</div>';
-    }
+    await loadMovieStreams(selectionId);
 }
 
 if (imdbIdFromUrl && /^tt\d+$/.test(imdbIdFromUrl)) {

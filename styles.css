@@ -17,11 +17,12 @@ body.has-selection {
     padding-bottom: 76px;
 }
 
-/* Top bar and movie search */
+/* Top bar and title search */
 .topbar {
     position: relative;
     z-index: 10;
     display: flex;
+    align-items: center;
     gap: 8px;
     padding: 10px 14px;
     background: #1b1b1b;
@@ -29,7 +30,8 @@ body.has-selection {
 }
 
 .topbar input,
-#streamSearch {
+#streamSearch,
+.series-selectors select {
     padding: 8px;
     border: 1px solid #444;
     border-radius: 6px;
@@ -49,6 +51,11 @@ body.has-selection {
     background: #e23636;
     color: #fff;
     cursor: pointer;
+}
+
+.topbar button:disabled {
+    cursor: wait;
+    opacity: .6;
 }
 
 .movie-search {
@@ -101,6 +108,26 @@ body.has-selection {
     font-size: 12px;
 }
 
+/* Series selectors */
+.series-selectors {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.series-selectors[hidden] {
+    display: none;
+}
+
+.series-selectors select {
+    min-width: 120px;
+    max-width: 190px;
+}
+
+.series-selectors select:disabled {
+    opacity: .5;
+}
+
 /* Stream list and filter */
 .sidebar {
     flex: 1;
@@ -150,7 +177,7 @@ body.has-selection {
 .stream .title {
     overflow-wrap: break-word;
     color: #bbb;
-    font-size: 0.82em;
+    font-size: .82em;
     white-space: pre-line;
 }
 
@@ -236,6 +263,15 @@ body.has-selection {
 
     .movie-search {
         flex-basis: 100%;
+        max-width: none;
+    }
+
+    .series-selectors {
+        flex: 1 1 100%;
+    }
+
+    .series-selectors select {
+        flex: 1;
         max-width: none;
     }
 }

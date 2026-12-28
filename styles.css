@@ -50,6 +50,13 @@ button { color: inherit; }
     white-space: nowrap;
 }
 
+.brand-name {
+    color: #f4f1eb;
+    font-size: 15px;
+    font-weight: 850;
+    letter-spacing: .08em;
+}
+
 .brand-logo {
     display: block;
     width: auto;

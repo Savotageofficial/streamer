@@ -10,7 +10,6 @@ const selectionBar = document.getElementById('selectionBar');
 const selectionName = document.getElementById('selectionName');
 const seriesSelectors = document.getElementById('seriesSelectors');
 const seasonSelect = document.getElementById('seasonSelect');
-const episodeSelect = document.getElementById('episodeSelect');
 
 // Application state
 const imdbId = new URLSearchParams(window.location.search).get('id');
@@ -72,19 +71,15 @@ document.getElementById('downloadBtn').addEventListener('click', openWebtor);
 document.getElementById('streamBtn').addEventListener('click', openWebtor);
 document.getElementById('magnetBtn').addEventListener('click', openMagnet);
 
-// Series season and episode selection
+// Series season selection
 function resetSeriesSelectors() {
     seasonSelect.innerHTML = '<option value="">Select season</option>';
-    episodeSelect.innerHTML = '<option value="">Select episode</option>';
     seasonSelect.disabled = true;
-    episodeSelect.disabled = true;
 }
 
 async function loadSeasons(tmdbId, selectionId) {
     seasonSelect.innerHTML = '<option value="">Loading seasons...</option>';
     seasonSelect.disabled = true;
-    episodeSelect.innerHTML = '<option value="">Select episode</option>';
-    episodeSelect.disabled = true;
 
     try {
         const response = await fetch(`/api/episodes?id=${encodeURIComponent(tmdbId)}`);
@@ -94,7 +89,6 @@ async function loadSeasons(tmdbId, selectionId) {
         if (selectionId !== mediaSelectionId) return;
 
         seasonSelect.innerHTML = '<option value="">Select season</option>';
-
         for (const season of data.seasons || []) {
             const option = document.createElement('option');
             option.value = season.season_number;
@@ -103,9 +97,7 @@ async function loadSeasons(tmdbId, selectionId) {
         }
 
         seasonSelect.disabled = !data.seasons?.length;
-        if (!data.seasons?.length) {
-            seasonSelect.innerHTML = '<option value="">No seasons available</option>';
-        }
+        if (!data.seasons?.length) seasonSelect.innerHTML = '<option value="">No seasons available</option>';
     } catch (error) {
         if (selectionId !== mediaSelectionId) return;
         console.error('Failed to load seasons:', error);
@@ -113,48 +105,15 @@ async function loadSeasons(tmdbId, selectionId) {
     }
 }
 
-async function loadEpisodes(tmdbId, seasonNumber, selectionId) {
-    episodeSelect.disabled = true;
-    episodeSelect.innerHTML = '<option value="">Loading episodes...</option>';
-
-    try {
-        const params = new URLSearchParams({
-            id: String(tmdbId),
-            season: String(seasonNumber)
-        });
-        const response = await fetch(`/api/episodes?${params}`);
-        if (!response.ok) throw new Error(`Episode lookup failed: HTTP ${response.status}`);
-
-        const data = await response.json();
-        if (selectionId !== mediaSelectionId || seasonSelect.value !== String(seasonNumber)) return;
-
-        episodeSelect.innerHTML = '<option value="">Select episode</option>';
-
-        for (const episode of data.episodes || []) {
-            const option = document.createElement('option');
-            option.value = episode.episode_number;
-            option.textContent = `Episode ${episode.episode_number} — ${episode.name || 'Untitled'}`;
-            episodeSelect.appendChild(option);
-        }
-
-        episodeSelect.disabled = !data.episodes?.length;
-        if (!data.episodes?.length) {
-            episodeSelect.innerHTML = '<option value="">No episodes available</option>';
-        }
-    } catch (error) {
-        if (selectionId !== mediaSelectionId) return;
-        console.error('Failed to load episodes:', error);
-        episodeSelect.innerHTML = '<option value="">Failed to load episodes</option>';
-    }
-}
-
 seasonSelect.addEventListener('change', () => {
-    episodeSelect.innerHTML = '<option value="">Select episode</option>';
-    episodeSelect.disabled = true;
-
-    if (selectedTmdbId && seasonSelect.value !== '') {
-        loadEpisodes(selectedTmdbId, seasonSelect.value, mediaSelectionId);
-    }
+    clearSelection();
+    allStreams = [];
+    searchInput.value = '';
+    searchInput.disabled = true;
+    listHeader.textContent = 'Streams';
+    streamList.textContent = seasonSelect.value
+        ? 'Season selected. Press Load to retrieve its streams.'
+        : 'Choose a season before loading series streams.';
 });
 
 // Movie and series search
@@ -243,7 +202,9 @@ async function selectMovie(item, title) {
     searchInput.value = '';
     searchInput.disabled = true;
     listHeader.textContent = 'Streams';
-    streamList.textContent = 'Select a season and episode to load series streams.';
+    streamList.textContent = item.media_type === 'tv'
+        ? 'Choose a season before loading series streams.'
+        : 'Ready to load movie streams.';
     inputField.value = 'Looking up IMDb ID...';
     inputField.disabled = true;
 
@@ -322,7 +283,9 @@ function renderStreams(streams) {
 
         const title = document.createElement('div');
         title.className = 'title';
-        title.textContent = stream.title;
+        title.textContent = stream.episodeLabel
+            ? `${stream.episodeLabel} • ${stream.title || ''}`
+            : stream.title;
 
         element.append(name, title);
         element.addEventListener('click', () => selectStream(stream, element));
@@ -342,7 +305,44 @@ function filterStreams() {
 
 searchInput.addEventListener('input', filterStreams);
 
-// Load streams for the selected movie or series episode
+// Retrieve every episode's streams for a selected season.
+async function fetchSeasonStreams(imdb, tmdbId, seasonNumber, selectionId) {
+    const params = new URLSearchParams({ id: String(tmdbId), season: String(seasonNumber) });
+    const response = await fetch(`/api/episodes?${params}`);
+    if (!response.ok) throw new Error(`Season episode lookup failed: HTTP ${response.status}`);
+
+    const data = await response.json();
+    const episodes = data.episodes || [];
+    if (!episodes.length) return [];
+
+    const collected = [];
+    const seen = new Set();
+    const batchSize = 4;
+
+    for (let start = 0; start < episodes.length; start += batchSize) {
+        const batch = episodes.slice(start, start + batchSize);
+        const results = await Promise.all(batch.map(async episode => {
+            const url = `https://torrentio.strem.fun/stream/series/${encodeURIComponent(imdb)}:${encodeURIComponent(seasonNumber)}:${encodeURIComponent(episode.episode_number)}.json`;
+            return { episode, streams: await fetchStreams(url) };
+        }));
+
+        if (selectionId !== mediaSelectionId) return [];
+
+        for (const result of results) {
+            const episodeLabel = `S${seasonNumber}E${String(result.episode.episode_number).padStart(2, '0')}`;
+            for (const stream of result.streams) {
+                const key = `${String(stream.infoHash || '').toLowerCase()}:${stream.fileIdx ?? ''}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                collected.push({ ...stream, episodeLabel });
+            }
+        }
+    }
+
+    return collected;
+}
+
+// Load streams for the selected movie or the selected season of a series.
 submitButton.addEventListener('click', async () => {
     if (submitButton.disabled) return;
 
@@ -352,32 +352,20 @@ submitButton.addEventListener('click', async () => {
         return;
     }
 
-    let url;
+    const selectionId = mediaSelectionId;
+    let streams;
 
     if (selectedMediaType === 'tv') {
-        const season = seasonSelect.value;
-        const episode = episodeSelect.value;
-
         if (!selectedTmdbId) {
             streamList.textContent = 'Choose a TV series from the search results first.';
             return;
         }
 
-        if (season === '') {
+        if (seasonSelect.value === '') {
             streamList.textContent = 'Choose a season before loading series streams.';
             seasonSelect.focus();
             return;
         }
-
-        if (episode === '') {
-            streamList.textContent = 'Choose an episode before loading series streams.';
-            episodeSelect.focus();
-            return;
-        }
-
-        url = `https://torrentio.strem.fun/stream/series/${encodeURIComponent(id)}:${encodeURIComponent(season)}:${encodeURIComponent(episode)}.json`;
-    } else {
-        url = `https://torrentio.strem.fun/stream/movie/${encodeURIComponent(id)}.json`;
     }
 
     submitButton.disabled = true;
@@ -386,10 +374,19 @@ submitButton.addEventListener('click', async () => {
     searchInput.value = '';
     searchInput.disabled = true;
     listHeader.textContent = 'Streams';
-    streamList.textContent = 'Loading streams...';
+    streamList.textContent = selectedMediaType === 'tv'
+        ? 'Loading streams for every episode in this season...'
+        : 'Loading streams...';
 
     try {
-        const streams = await fetchStreams(url);
+        if (selectedMediaType === 'tv') {
+            streams = await fetchSeasonStreams(id, selectedTmdbId, seasonSelect.value, selectionId);
+        } else {
+            const url = `https://torrentio.strem.fun/stream/movie/${encodeURIComponent(id)}.json`;
+            streams = await fetchStreams(url);
+        }
+
+        if (selectionId !== mediaSelectionId) return;
         allStreams = streams;
         searchInput.disabled = !streams.length;
 
@@ -400,6 +397,10 @@ submitButton.addEventListener('click', async () => {
         }
 
         renderStreams(allStreams);
+    } catch (error) {
+        if (selectionId !== mediaSelectionId) return;
+        console.error('Failed to load season streams:', error);
+        streamList.textContent = 'Could not load this season. Please try again.';
     } finally {
         submitButton.disabled = false;
     }

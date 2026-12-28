@@ -38,8 +38,7 @@ module.exports = async (req, res) => {
 
         const data = await response.json();
         const results = (data.results || [])
-            .filter(item => item.media_type === 'movie' || item.media_type === 'tv')
-            .slice(0, 10);
+            .filter(item => item.media_type === 'movie' || item.media_type === 'tv');
 
         res.setHeader('Cache-Control', 'public, max-age=30');
         return res.status(200).json({ results });

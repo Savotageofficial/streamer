@@ -28,7 +28,7 @@ button { color: inherit; }
 /* Search header */
 .topbar {
     position: relative;
-    z-index: 30;
+    z-index: 1000;
     display: flex;
     align-items: center;
     gap: 30px;
@@ -80,6 +80,7 @@ button { color: inherit; }
 
 .movie-search {
     position: relative;
+    z-index: 1001;
     width: min(440px, 60vw);
     margin-left: auto;
 }
@@ -107,6 +108,7 @@ button { color: inherit; }
 
 .movie-dropdown {
     position: absolute;
+    pointer-events: auto;
     top: calc(100% + 6px);
     right: 0;
     left: 0;
@@ -121,6 +123,8 @@ button { color: inherit; }
 }
 
 .movie-option {
+    position: relative;
+    pointer-events: auto;
     display: flex;
     align-items: center;
     width: 100%;

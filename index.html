@@ -167,7 +167,6 @@
         @media (max-width: 800px) {
             .topbar { flex-wrap: wrap; }
             .movie-search { flex-basis: 100%; max-width: none; }
-            #userInput { flex: 1; }
         }
     </style>
 </head>
@@ -208,17 +207,22 @@
 
         let allStreams = [];
         let activeHash = null;
-        let activeStream = null;
-
         const selectionBar = document.getElementById('selectionBar');
         const selectionName = document.getElementById('selectionName');
 
         function updateSelectionBar(stream) {
-            activeStream = stream;
             activeHash = stream.infoHash;
             selectionName.textContent = stream.name || stream.title || stream.infoHash;
             selectionBar.classList.add('visible');
             document.body.classList.add('has-selection');
+        }
+
+        function clearSelection() {
+            activeHash = null;
+            selectionBar.classList.remove('visible');
+            document.body.classList.remove('has-selection');
+            selectionName.textContent = 'No stream selected';
+            document.querySelectorAll('.stream.active').forEach(el => el.classList.remove('active'));
         }
 
         function openWebtor() {
@@ -402,10 +406,7 @@
         searchInput.addEventListener('input', filterStreams);
 
         submitButton.addEventListener('click', async () => {
-            activeHash = null;
-            activeStream = null;
-            selectionBar.classList.remove('visible');
-            document.body.classList.remove('has-selection');
+            clearSelection();
 
             const id = inputField.value.trim();
             if (!/^tt\d+$/.test(id)) {
@@ -424,10 +425,6 @@
             }
 
             allStreams = streams;
-            activeHash = null;
-            activeStream = null;
-            selectionBar.classList.remove('visible');
-            document.body.classList.remove('has-selection');
             searchInput.value = '';
             searchInput.disabled = false;
             renderStreams(allStreams);

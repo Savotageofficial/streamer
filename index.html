@@ -3,29 +3,58 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101114">
     <title>S-Streamer</title>
     <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-    <div class="topbar">
+    <header class="topbar">
+        <a class="brand" href="/" aria-label="S-Streamer home">
+            <span class="brand-mark">S</span>
+            <span>S-STREAMER</span>
+        </a>
         <div class="movie-search">
-            <input type="search" id="movieSearch" placeholder="Search movies & series..." autocomplete="off">
+            <input type="search" id="movieSearch" placeholder="Find a movie or series..." autocomplete="off" aria-label="Search movies and series">
             <div id="movieDropdown" class="movie-dropdown"></div>
         </div>
-        <div id="seriesSelectors" class="series-selectors" hidden>
-            <select id="seasonSelect" disabled>
-                <option value="">Select season</option>
-            </select>
-        </div>
-        <input type="text" id="userInput" placeholder="IMDb ID (e.g. tt1234567)">
-        <button id="submitBtn" type="button">Load</button>
-    </div>
+    </header>
 
-    <aside class="sidebar">
-        <h3 id="listHeader">Streams</h3>
-        <input type="search" id="streamSearch" placeholder="Filter: 4k, DV, atmos, source…" disabled>
-        <div id="streamList"></div>
-    </aside>
+    <main id="detailPage" class="detail-page">
+        <div class="backdrop" id="titleBackdrop"></div>
+        <div class="backdrop-shade"></div>
+
+        <section class="title-intro" aria-live="polite">
+            <div class="title-copy">
+                <div class="eyebrow" id="titleType">SELECT A TITLE</div>
+                <h1 id="titleName">Your next watch starts here.</h1>
+                <p id="titleOverview">Search for a movie or series to browse available streams.</p>
+                <div class="title-year" id="titleYear"></div>
+            </div>
+        </section>
+
+        <section class="browser-panels" id="browserPanels" aria-label="Browse seasons and streams">
+            <section class="browser-panel season-panel" id="seasonPanel" hidden>
+                <div class="panel-heading">
+                    <span class="panel-kicker">BROWSE</span>
+                    <h2>Seasons</h2>
+                </div>
+                <div class="panel-content" id="seasonList">
+                    <div class="panel-message">Choose a series to see its seasons.</div>
+                </div>
+            </section>
+
+            <section class="browser-panel streams-panel" id="streamsPanel" hidden>
+                <div class="panel-heading">
+                    <span class="panel-kicker" id="streamsKicker">AVAILABLE SOURCES</span>
+                    <h2 id="streamsHeading">Streams</h2>
+                </div>
+                <input type="search" id="streamSearch" class="stream-search" placeholder="Filter by quality, codec, source..." disabled>
+                <div class="panel-content stream-content" id="streamList">
+                    <div class="panel-message">Select a season to load its streams.</div>
+                </div>
+            </section>
+        </section>
+    </main>
 
     <div id="selectionBar" class="selection-bar" aria-live="polite">
         <div class="selection-info">

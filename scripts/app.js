@@ -182,7 +182,7 @@ async function selectTitle(item) {
     titleYear.textContent = releaseDate ? releaseDate.slice(0, 4) : '';
     const releaseTimestamp = releaseDate ? Date.parse(`${releaseDate}T00:00:00Z`) : NaN;
     const ageInDays = Math.floor((Date.now() - releaseTimestamp) / 86400000);
-    recentReleaseWarning.hidden = !Number.isFinite(releaseTimestamp) || ageInDays < 0 || ageInDays > 30;
+    recentReleaseWarning.hidden = !isMovie || !Number.isFinite(releaseTimestamp) || ageInDays < 0 || ageInDays > 30;
     detailPage.classList.add('has-title');
     setBackdrop(item.backdrop_path || item.poster_path);
     movieSearch.value = selectedTitle || '';

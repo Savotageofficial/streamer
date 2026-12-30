@@ -6,6 +6,7 @@ const titleType = document.getElementById('titleType');
 const titleName = document.getElementById('titleName');
 const titleOverview = document.getElementById('titleOverview');
 const titleYear = document.getElementById('titleYear');
+const recentReleaseWarning = document.getElementById('recentReleaseWarning');
 const seasonPanel = document.getElementById('seasonPanel');
 const seasonList = document.getElementById('seasonList');
 const streamsPanel = document.getElementById('streamsPanel');
@@ -179,6 +180,9 @@ async function selectTitle(item) {
     titleName.textContent = selectedTitle || 'Untitled';
     titleOverview.textContent = item.overview || 'No description is available for this title.';
     titleYear.textContent = releaseDate ? releaseDate.slice(0, 4) : '';
+    const releaseTimestamp = releaseDate ? Date.parse(`${releaseDate}T00:00:00Z`) : NaN;
+    const ageInDays = Math.floor((Date.now() - releaseTimestamp) / 86400000);
+    recentReleaseWarning.hidden = !Number.isFinite(releaseTimestamp) || ageInDays < 0 || ageInDays > 30;
     detailPage.classList.add('has-title');
     setBackdrop(item.backdrop_path || item.poster_path);
     movieSearch.value = selectedTitle || '';

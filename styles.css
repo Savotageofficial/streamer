@@ -230,6 +230,20 @@ button { color: inherit; }
 }
 .title-year { margin-top: 17px; color: #c4c4c9; font-size: 12px; }
 
+.recent-release-warning {
+    max-width: 490px;
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border: 1px solid rgba(213,166,107,.35);
+    border-radius: 9px;
+    background: rgba(213,166,107,.10);
+    color: #f0d4ad;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.recent-release-warning[hidden] { display: none; }
+
 /* Sliding browse panels */
 .browser-panels {
     display: flex;
